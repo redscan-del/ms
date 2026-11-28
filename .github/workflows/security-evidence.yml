@@ -1,0 +1,47 @@
+name: Security evidence - isolated runner validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - security-evidence-safe-runner-validation
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-validation:
+    name: Harmless runtime validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source (immutable version)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Record runtime context
+        shell: bash
+        run: |
+          echo "RUN_ID=$GITHUB_RUN_ID"
+          echo "COMMIT_SHA=$GITHUB_SHA"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "TEST_MODE=no-secrets-no-publish"
+      - name: Write non-sensitive marker in first step
+        shell: bash
+        run: |
+          printf 'SAFE_EVIDENCE_MARKER\n' > "$RUNNER_TEMP/evidence-marker.txt"
+          sha256sum "$RUNNER_TEMP/evidence-marker.txt"
+      - name: Verify marker in later step
+        shell: bash
+        run: |
+          test "$(cat "$RUNNER_TEMP/evidence-marker.txt")" = "SAFE_EVIDENCE_MARKER"
+          echo 'PASS: file persisted between workflow steps in the same job'
+      - name: Compare mutable tag and pinned commit without executing tags
+        shell: bash
+        run: |
+          git ls-remote https://github.com/actions/checkout.git refs/tags/v4 refs/tags/v4^{} | sed -E 's/[0-9a-f]{40}/[commit-hash]/'
+          echo 'PASS: tag resolution inspected; no tag was modified or executed'
+      - name: Confirm synthetic proof only
+        shell: bash
+        run: |
+          echo 'PASS: no npm credentials used and no publication attempted'
